@@ -1,0 +1,1434 @@
+openapi: 3.1.0
+info:
+  title: Personal Investment Dashboard API
+  version: 1.0.0
+  description: Delayed US market data (NYSE, Nasdaq common stock) and a private Watchlist.
+    Prices carry providerTime and a freshness label; a missing price is null, never
+    0.
+servers:
+- url: https://api.dashboard.example.com
+tags:
+- name: Market
+- name: Watchlist
+paths:
+  /v1/market/overview:
+    get:
+      operationId: getMarketOverview
+      summary: 'Market overview: breadth counts and top trending Stocks'
+      tags:
+      - Market
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketOverview'
+              examples:
+                overview:
+                  value:
+                    asOf: '2026-12-04T20:44:00Z'
+                    marketStatus: closed
+                    advancers: 2731
+                    decliners: 1802
+                    unchanged: 121
+                    unavailable: 18
+                    topTrending: &id001
+                    - rank: 1
+                      stock:
+                        symbol: SMCI
+                        name: Super Micro Computer, Inc. Common Stock
+                        exchange: XNAS
+                        sector: Technology
+                        active: true
+                        price:
+                          symbol: SMCI
+                          price: 41.12
+                          currency: USD
+                          previousClose: 36.7
+                          change: 4.42
+                          changePercent: 12.0436
+                          volume: 41233100
+                          providerTime: '2026-12-04T20:44:00Z'
+                          freshness: delayed
+                          ageSeconds: 960
+                    - rank: 2
+                      stock: &id007
+                        symbol: AAPL
+                        name: Apple Inc. Common Stock
+                        exchange: XNAS
+                        sector: Technology
+                        active: true
+                        price: &id009
+                          symbol: AAPL
+                          price: 232.41
+                          currency: USD
+                          previousClose: 230.1
+                          change: 2.31
+                          changePercent: 1.0039
+                          volume: 41233100
+                          providerTime: '2026-12-04T20:44:00Z'
+                          freshness: delayed
+                          ageSeconds: 960
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: &id002
+                    error:
+                      code: UNAUTHENTICATED
+                      message: Missing or invalid access token.
+                      details: []
+                      requestId: req_01JF3Q8Z5D2X
+        '429':
+          description: Rate limited (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: &id003
+                    error:
+                      code: RATE_LIMITED
+                      message: Too many requests. Retry after the time in the Retry-After
+                        header.
+                      details: []
+                      requestId: req_01JF3Q8Z5D2X
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+        '503':
+          description: Data store unavailable (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: &id004
+                    error:
+                      code: UNAVAILABLE
+                      message: Market data is temporarily unavailable. Retry after
+                        the time in the Retry-After header.
+                      details: []
+                      requestId: req_01JF3Q8Z5D2X
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+      security:
+      - bearerAuth: []
+  /v1/stocks/trending:
+    get:
+      operationId: listTrendingStocks
+      summary: Trending Stocks, ordered by abs(changePercent) desc, volume desc, symbol
+        asc
+      tags:
+      - Market
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        description: Page size
+        schema: &id005
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - name: cursor
+        in: query
+        required: false
+        description: Opaque cursor from page.nextCursor
+        schema: &id006
+          type: string
+      responses:
+        '200':
+          description: Trending page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrendingList'
+              examples:
+                firstPage:
+                  value:
+                    asOf: '2026-12-04T20:45:00Z'
+                    ordering: abs(changePercent) desc, volume desc, symbol asc
+                    items: *id001
+                    page:
+                      limit: 2
+                      nextCursor: eyJyIjoyfQ
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: &id008
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: Query parameter 'limit' is invalid.
+                      details:
+                      - field: limit
+                        issue: must be between 1 and 100
+                      requestId: req_01JF3Q8Z5D2X
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id002
+        '429':
+          description: Rate limited (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id003
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+        '503':
+          description: Data store unavailable (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id004
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+      security:
+      - bearerAuth: []
+  /v1/stocks:
+    get:
+      operationId: listStocks
+      summary: Filter and search supported Stocks
+      tags:
+      - Market
+      description: 'Search `q` matches the symbol prefix or words of the name (case-insensitive).
+        Filters combine with AND. Default order: symbol asc.'
+      parameters:
+      - name: q
+        in: query
+        required: false
+        description: Symbol prefix or name words
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 50
+        example: app
+      - name: exchange
+        in: query
+        required: false
+        description: Exchange MIC
+        schema:
+          type: string
+          enum:
+          - XNAS
+          - XNYS
+      - name: sector
+        in: query
+        required: false
+        description: Sector name
+        schema:
+          type: string
+          maxLength: 40
+        example: Technology
+      - name: includeDelisted
+        in: query
+        required: false
+        description: Also return delisted Stocks
+        schema:
+          type: boolean
+          default: false
+      - name: sort
+        in: query
+        required: false
+        description: Sort key
+        schema:
+          type: string
+          enum:
+          - symbol
+          - -changePercent
+          - -volume
+          default: symbol
+      - name: limit
+        in: query
+        required: false
+        description: Page size
+        schema: *id005
+      - name: cursor
+        in: query
+        required: false
+        description: Opaque cursor from page.nextCursor
+        schema: *id006
+      responses:
+        '200':
+          description: Page of Stocks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockList'
+              examples:
+                filteredPage:
+                  value:
+                    items:
+                    - *id007
+                    - &id013
+                      symbol: MSFT
+                      name: Microsoft Corporation Common Stock
+                      exchange: XNAS
+                      sector: Technology
+                      active: true
+                      price:
+                        symbol: MSFT
+                        price: 441.58
+                        currency: USD
+                        previousClose: 445.02
+                        change: -3.44
+                        changePercent: -0.773
+                        volume: 18911200
+                        providerTime: '2026-12-04T20:44:00Z'
+                        freshness: delayed
+                        ageSeconds: 960
+                    page:
+                      limit: 2
+                      nextCursor: eyJrIjoiTVNGVCJ9
+                emptyResult:
+                  value:
+                    items: []
+                    page:
+                      limit: 25
+                      nextCursor: null
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id008
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id002
+        '429':
+          description: Rate limited (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id003
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+        '503':
+          description: Data store unavailable (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id004
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+      security:
+      - bearerAuth: []
+  /v1/stocks/{symbol}:
+    get:
+      operationId: getStock
+      summary: Stock detail with the latest accepted price
+      tags:
+      - Market
+      parameters:
+      - name: symbol
+        in: path
+        required: true
+        description: Ticker symbol, upper case
+        schema: &id010
+          type: string
+          pattern: ^[A-Z][A-Z0-9.]{0,9}$
+        example: AAPL
+      responses:
+        '200':
+          description: Stock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockDetail'
+              examples:
+                aapl:
+                  value:
+                    symbol: AAPL
+                    name: Apple Inc. Common Stock
+                    exchange: XNAS
+                    sector: Technology
+                    active: true
+                    price: *id009
+                    industry: Consumer Electronics
+                    instrumentType: COMMON
+                    listedOn: '1980-12-12'
+                    delistedOn: null
+        '400':
+          description: Invalid symbol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: &id011
+                    error:
+                      code: INVALID_ARGUMENT
+                      message: Path parameter 'symbol' is invalid.
+                      details:
+                      - field: symbol
+                        issue: must match ^[A-Z][A-Z0-9.]{0,9}$
+                      requestId: req_01JF3Q8Z5D2X
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id002
+        '404':
+          description: Stock not supported
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: &id012
+                    error:
+                      code: NOT_FOUND
+                      message: Stock 'ABCDE' is not supported.
+                      details: []
+                      requestId: req_01JF3Q8Z5D2X
+        '429':
+          description: Rate limited (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id003
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+        '503':
+          description: Data store unavailable (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id004
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+      security:
+      - bearerAuth: []
+  /v1/stocks/{symbol}/price:
+    get:
+      operationId: getStockPrice
+      summary: Latest accepted price with freshness label
+      tags:
+      - Market
+      parameters:
+      - name: symbol
+        in: path
+        required: true
+        description: Ticker symbol, upper case
+        schema: *id010
+        example: AAPL
+      responses:
+        '200':
+          description: Price (may be 'unavailable' with price null)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Price'
+              examples:
+                delayed:
+                  value: *id009
+                unavailable:
+                  value:
+                    symbol: ZVZZT
+                    price: null
+                    currency: USD
+                    previousClose: null
+                    change: null
+                    changePercent: null
+                    volume: null
+                    providerTime: '2026-12-04T18:02:00Z'
+                    freshness: unavailable
+                    ageSeconds: 10680
+        '400':
+          description: Invalid symbol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id011
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id002
+        '404':
+          description: Stock not supported
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id012
+        '429':
+          description: Rate limited (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id003
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+        '503':
+          description: Data store unavailable (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id004
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+      security:
+      - bearerAuth: []
+  /v1/stocks/{symbol}/history:
+    get:
+      operationId: getPriceHistory
+      summary: Daily price history
+      tags:
+      - Market
+      parameters:
+      - name: symbol
+        in: path
+        required: true
+        description: Ticker symbol, upper case
+        schema: *id010
+        example: AAPL
+      - name: range
+        in: query
+        required: false
+        description: Time range
+        schema:
+          type: string
+          enum:
+          - 1M
+          - 6M
+          - 1Y
+          - 5Y
+          default: 1M
+      responses:
+        '200':
+          description: Daily bars, oldest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceHistory'
+              examples:
+                oneMonth:
+                  value:
+                    symbol: AAPL
+                    range: 1M
+                    interval: 1d
+                    lastBarDate: '2026-12-04'
+                    bars:
+                    - date: '2026-12-03'
+                      open: 229.1
+                      high: 231.0
+                      low: 228.4
+                      close: 230.1
+                      adjustedClose: 230.1
+                      volume: 38800400
+                    - date: '2026-12-04'
+                      open: 230.5
+                      high: 233.2
+                      low: 229.8
+                      close: 232.41
+                      adjustedClose: 232.41
+                      volume: 41233100
+        '400':
+          description: Invalid symbol or range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id011
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id002
+        '404':
+          description: Stock not supported
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id012
+        '429':
+          description: Rate limited (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id003
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+        '503':
+          description: Data store unavailable (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id004
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+      security:
+      - bearerAuth: []
+  /v1/me/watchlist:
+    get:
+      operationId: getMyWatchlist
+      summary: 'Read the caller''s private Watchlist (read from the leader: read-your-writes)'
+      tags:
+      - Watchlist
+      responses:
+        '200':
+          description: Watchlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Watchlist'
+              examples:
+                oneItem:
+                  value:
+                    itemCount: 1
+                    maxItems: 50
+                    items:
+                    - &id014
+                      symbol: MSFT
+                      addedAt: '2026-12-05T09:31:02Z'
+                      stock: *id013
+                empty:
+                  value:
+                    itemCount: 0
+                    maxItems: 50
+                    items: []
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id002
+        '429':
+          description: Rate limited (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id003
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+        '503':
+          description: Data store unavailable (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id004
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+      security:
+      - bearerAuth: []
+  /v1/me/watchlist/items/{symbol}:
+    put:
+      operationId: addWatchlistItem
+      summary: Add a Stock to the caller's Watchlist (idempotent)
+      tags:
+      - Watchlist
+      description: Returns 201 when added, 200 when it was already present. No request
+        body.
+      parameters:
+      - name: symbol
+        in: path
+        required: true
+        description: Ticker symbol, upper case
+        schema: *id010
+        example: AAPL
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchlistItem'
+              examples:
+                added:
+                  value: *id014
+        '200':
+          description: Already in the Watchlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchlistItem'
+              examples:
+                alreadyPresent:
+                  value: *id014
+        '400':
+          description: Invalid symbol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id011
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id002
+        '404':
+          description: Stock not supported
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id012
+        '409':
+          description: Watchlist full (50)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value:
+                    error:
+                      code: WATCHLIST_FULL
+                      message: A Watchlist can contain at most 50 Stocks.
+                      details: []
+                      requestId: req_01JF3Q8Z5D2X
+        '429':
+          description: Rate limited (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id003
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+        '503':
+          description: Data store unavailable (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id004
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+      security:
+      - bearerAuth: []
+    delete:
+      operationId: removeWatchlistItem
+      summary: Remove a Stock from the caller's Watchlist (idempotent)
+      tags:
+      - Watchlist
+      description: Returns 204 whether or not the Stock was in the Watchlist.
+      parameters:
+      - name: symbol
+        in: path
+        required: true
+        description: Ticker symbol, upper case
+        schema: *id010
+        example: AAPL
+      responses:
+        '204':
+          description: Removed (or was not present)
+        '400':
+          description: Invalid symbol
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id011
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id002
+        '429':
+          description: Rate limited (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id003
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+        '503':
+          description: Data store unavailable (see Retry-After)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                error:
+                  value: *id004
+          headers:
+            Retry-After:
+              description: Seconds to wait
+              schema:
+                type: integer
+      security:
+      - bearerAuth: []
+components:
+  schemas:
+    DailyBar:
+      additionalProperties: false
+      properties:
+        date:
+          format: date
+          title: Date
+          type: string
+        open:
+          title: Open
+          type: number
+        high:
+          title: High
+          type: number
+        low:
+          title: Low
+          type: number
+        close:
+          title: Close
+          type: number
+        adjustedClose:
+          title: Adjustedclose
+          type: number
+        volume:
+          title: Volume
+          type: integer
+      required:
+      - date
+      - open
+      - high
+      - low
+      - close
+      - adjustedClose
+      - volume
+      title: DailyBar
+      type: object
+    ErrorBody:
+      additionalProperties: false
+      properties:
+        code:
+          examples:
+          - INVALID_ARGUMENT
+          title: Code
+          type: string
+        message:
+          examples:
+          - Query parameter 'limit' is invalid.
+          title: Message
+          type: string
+        details:
+          default: []
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+          title: Details
+          type: array
+        requestId:
+          examples:
+          - req_01JF3Q8Z5D2X
+          title: Requestid
+          type: string
+      required:
+      - code
+      - message
+      - requestId
+      title: ErrorBody
+      type: object
+    ErrorDetail:
+      additionalProperties: false
+      properties:
+        field:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          examples:
+          - limit
+          title: Field
+        issue:
+          examples:
+          - must be between 1 and 100
+          title: Issue
+          type: string
+      required:
+      - issue
+      title: ErrorDetail
+      type: object
+    ErrorResponse:
+      additionalProperties: false
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+      required:
+      - error
+      title: ErrorResponse
+      type: object
+    Exchange:
+      enum:
+      - XNAS
+      - XNYS
+      title: Exchange
+      type: string
+    Freshness:
+      enum:
+      - delayed
+      - stale
+      - atClose
+      - unavailable
+      title: Freshness
+      type: string
+    HistoryRange:
+      enum:
+      - 1M
+      - 6M
+      - 1Y
+      - 5Y
+      title: HistoryRange
+      type: string
+    MarketOverview:
+      additionalProperties: false
+      properties:
+        asOf:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          description: Oldest providerTime among the counted prices
+          title: Asof
+        marketStatus:
+          enum:
+          - open
+          - closed
+          title: Marketstatus
+          type: string
+        advancers:
+          description: Derived count
+          examples:
+          - 2731
+          title: Advancers
+          type: integer
+        decliners:
+          examples:
+          - 1802
+          title: Decliners
+          type: integer
+        unchanged:
+          examples:
+          - 121
+          title: Unchanged
+          type: integer
+        unavailable:
+          description: Stocks with no usable price
+          examples:
+          - 18
+          title: Unavailable
+          type: integer
+        topTrending:
+          items:
+            $ref: '#/components/schemas/TrendingStock'
+          title: Toptrending
+          type: array
+      required:
+      - asOf
+      - marketStatus
+      - advancers
+      - decliners
+      - unchanged
+      - unavailable
+      - topTrending
+      title: MarketOverview
+      type: object
+    Page:
+      additionalProperties: false
+      properties:
+        limit:
+          examples:
+          - 25
+          title: Limit
+          type: integer
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          description: Opaque. Null on the last page.
+          examples:
+          - eyJrIjoiQUFQTCJ9
+          title: Nextcursor
+      required:
+      - limit
+      title: Page
+      type: object
+    Price:
+      additionalProperties: false
+      properties:
+        symbol:
+          examples:
+          - AAPL
+          title: Symbol
+          type: string
+        price:
+          anyOf:
+          - type: number
+          - type: 'null'
+          description: Null when freshness is 'unavailable'. Never 0 for a missing
+            price.
+          examples:
+          - 232.41
+          title: Price
+        currency:
+          const: USD
+          default: USD
+          title: Currency
+          type: string
+        previousClose:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          examples:
+          - 230.1
+          title: Previousclose
+        change:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          description: 'Derived: price - previousClose'
+          examples:
+          - 2.31
+          title: Change
+        changePercent:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          description: Derived, in percent
+          examples:
+          - 1.0039
+          title: Changepercent
+        volume:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          default: null
+          examples:
+          - 41233100
+          title: Volume
+        providerTime:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          description: When the provider observed the price
+          examples:
+          - '2026-12-04T20:44:00Z'
+          title: Providertime
+        freshness:
+          $ref: '#/components/schemas/Freshness'
+          description: Derived from now - providerTime (Lab 2 Q-CON-1)
+        ageSeconds:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          default: null
+          description: 'Derived: now - providerTime'
+          examples:
+          - 960
+          title: Ageseconds
+      required:
+      - symbol
+      - price
+      - providerTime
+      - freshness
+      title: Price
+      type: object
+    PriceHistory:
+      additionalProperties: false
+      properties:
+        symbol:
+          title: Symbol
+          type: string
+        range:
+          $ref: '#/components/schemas/HistoryRange'
+        interval:
+          const: 1d
+          default: 1d
+          title: Interval
+          type: string
+        lastBarDate:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Lastbardate
+        bars:
+          items:
+            $ref: '#/components/schemas/DailyBar'
+          title: Bars
+          type: array
+      required:
+      - symbol
+      - range
+      - lastBarDate
+      - bars
+      title: PriceHistory
+      type: object
+    StockDetail:
+      additionalProperties: false
+      properties:
+        symbol:
+          examples:
+          - AAPL
+          title: Symbol
+          type: string
+        name:
+          examples:
+          - Apple Inc. Common Stock
+          title: Name
+          type: string
+        exchange:
+          $ref: '#/components/schemas/Exchange'
+        sector:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          examples:
+          - Technology
+          title: Sector
+        active:
+          default: true
+          title: Active
+          type: boolean
+        price:
+          anyOf:
+          - $ref: '#/components/schemas/Price'
+          - type: 'null'
+          default: null
+        industry:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          examples:
+          - Consumer Electronics
+          title: Industry
+        instrumentType:
+          const: COMMON
+          default: COMMON
+          title: Instrumenttype
+          type: string
+        listedOn:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          default: null
+          examples:
+          - '1980-12-12'
+          title: Listedon
+        delistedOn:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          default: null
+          title: Delistedon
+      required:
+      - symbol
+      - name
+      - exchange
+      title: StockDetail
+      type: object
+    StockList:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/StockSummary'
+          title: Items
+          type: array
+        page:
+          $ref: '#/components/schemas/Page'
+      required:
+      - items
+      - page
+      title: StockList
+      type: object
+    StockSummary:
+      additionalProperties: false
+      properties:
+        symbol:
+          examples:
+          - AAPL
+          title: Symbol
+          type: string
+        name:
+          examples:
+          - Apple Inc. Common Stock
+          title: Name
+          type: string
+        exchange:
+          $ref: '#/components/schemas/Exchange'
+        sector:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          examples:
+          - Technology
+          title: Sector
+        active:
+          default: true
+          title: Active
+          type: boolean
+        price:
+          anyOf:
+          - $ref: '#/components/schemas/Price'
+          - type: 'null'
+          default: null
+      required:
+      - symbol
+      - name
+      - exchange
+      title: StockSummary
+      type: object
+    TrendingList:
+      additionalProperties: false
+      properties:
+        asOf:
+          examples:
+          - '2026-12-04T20:45:00Z'
+          format: date-time
+          title: Asof
+          type: string
+        ordering:
+          default: abs(changePercent) desc, volume desc, symbol asc
+          title: Ordering
+          type: string
+        items:
+          items:
+            $ref: '#/components/schemas/TrendingStock'
+          title: Items
+          type: array
+        page:
+          $ref: '#/components/schemas/Page'
+      required:
+      - asOf
+      - items
+      - page
+      title: TrendingList
+      type: object
+    TrendingStock:
+      additionalProperties: false
+      properties:
+        rank:
+          examples:
+          - 1
+          title: Rank
+          type: integer
+        stock:
+          $ref: '#/components/schemas/StockSummary'
+      required:
+      - rank
+      - stock
+      title: TrendingStock
+      type: object
+    Watchlist:
+      additionalProperties: false
+      properties:
+        itemCount:
+          description: Derived
+          examples:
+          - 1
+          title: Itemcount
+          type: integer
+        maxItems:
+          default: 50
+          title: Maxitems
+          type: integer
+        items:
+          items:
+            $ref: '#/components/schemas/WatchlistItem'
+          title: Items
+          type: array
+      required:
+      - itemCount
+      - items
+      title: Watchlist
+      type: object
+    WatchlistItem:
+      additionalProperties: false
+      properties:
+        symbol:
+          examples:
+          - MSFT
+          title: Symbol
+          type: string
+        addedAt:
+          description: Server-controlled
+          examples:
+          - '2026-12-05T09:31:02Z'
+          format: date-time
+          title: Addedat
+          type: string
+        stock:
+          $ref: '#/components/schemas/StockSummary'
+      required:
+      - symbol
+      - addedAt
+      - stock
+      title: WatchlistItem
+      type: object
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from the Identity Provider (OIDC)

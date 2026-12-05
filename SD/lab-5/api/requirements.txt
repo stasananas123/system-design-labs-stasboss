@@ -1,0 +1,4 @@
+starlette>=0.40
+pydantic>=2.7
+uvicorn>=0.30
+PyYAML>=6.0
