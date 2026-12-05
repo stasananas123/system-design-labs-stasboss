@@ -130,9 +130,9 @@ Sources (screenshots below, observed on **2026-12-05**):
 | NYSE American common shares | 202 (excluded) |
 | ADRs / depositary shares, both files | 515 (excluded) |
 
-![Count of common stocks from the Nasdaq Trader symbol directory](assets/nasdaqtrader-symbol-directory-count.jpg)
+![Count of common stocks from the Nasdaq Trader symbol directory](assets/nasdaqtrader-symbol-directory-count.png)
 
-![Investor.gov: common vs preferred stock](assets/investor-gov-stock-types.jpg)
+![Investor.gov: common vs preferred stock](assets/investor-gov-stock-types.png)
 
 **Product decisions for version 1**
 
