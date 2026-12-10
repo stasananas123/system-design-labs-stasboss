@@ -10,7 +10,7 @@
 
 | Lab | Topic | Solution |
 | --- | --- | --- |
-| 1 | Product framing | [lab1](../lab1/README.md) (submitted earlier, outside `SD/`) |
+| 1 | Product framing | [lab-1](lab-1/README.md) |
 | 2 | Quality requirements and estimates | [lab-2](lab-2/README.md) |
 | 3 | Baseline architecture (C4 + sequences) | [lab-3](lab-3/README.md) |
 | 4 | Read-heavy request path (scaling, cache, Redis) | [lab-4](lab-4/README.md) |
