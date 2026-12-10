@@ -16,5 +16,6 @@
 | 4 | Read-heavy request path (scaling, cache, Redis) | [lab-4](lab-4/README.md) |
 | 5 | Domain data model and API (OpenAPI) | [lab-5](lab-5/README.md) |
 | 6 | Design documents | [lab-6](lab-6/README.md) |
+| Individual work | Clinic Appointment Booking: design documents (Lab 6 method) | [individual-work](individual-work/README.md) |
 | 7 | — | lab-7 |
 | 8 | — | lab-8 |
